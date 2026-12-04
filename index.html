@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Performance Hub Dashboard</title>
+  <link rel="stylesheet" href="Asset/complaint-dashboard.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-block">
+        <h1>Performance Hub</h1>
+        <p>Operational dashboard monitoring</p>
+      </div>
+
+      <div class="nav-group">Menu</div>
+      <div class="nav-list">
+        <button class="nav-item active" type="button" data-tab="performance">Performance</button>
+        <button class="nav-item" type="button" data-tab="complaint">Complaint</button>
+        <button class="nav-item" type="button" data-tab="productivity">Productivity</button>
+        <button class="nav-item" type="button" data-tab="raport">Raport Mitra</button>
+        <button class="nav-item" type="button" data-tab="peta">Peta</button>
+        <button class="nav-item" type="button" data-tab="upload">Upload File</button>
+      </div>
+    </aside>
+
+    <main class="main-panel">
+      <header class="topbar">
+        <div class="title-block">
+          <div class="eyebrow">Dashboard</div>
+          <h2 id="pageTitle">Performance</h2>
+        </div>
+
+        <div class="filters">
+          <div class="field">
+            <label for="filterFrom">Tanggal Dari</label>
+            <select id="filterFrom"></select>
+          </div>
+
+          <div class="field">
+            <label for="filterTo">Tanggal Sampai</label>
+            <select id="filterTo"></select>
+          </div>
+
+          <div class="field">
+            <label for="filterHub">Hub Name</label>
+            <select id="filterHub"></select>
+          </div>
+
+          <div class="field">
+            <label for="targetComplaint">Target</label>
+            <input id="targetComplaint" type="number" min="0" step="1" value="2">
+          </div>
+
+          <div class="field">
+            <label for="targetInHub">Target In Hub (menit)</label>
+            <input id="targetInHub" type="number" min="0" step="0.01" value="15">
+          </div>
+
+          <div class="field">
+            <label for="targetOutHub">Target Out Hub (menit)</label>
+            <input id="targetOutHub" type="number" min="0" step="0.01" value="15">
+          </div>
+        </div>
+
+        <div class="scope-row">
+          <div class="scope-chip" id="scopeChip">Memuat data...</div>
+          <div class="scope-chip muted-chip" id="targetChip">Target global aktif</div>
+        </div>
+      </header>
+
+      <section class="content tab-panel active" id="tab-performance">
+        <div class="page-heading">
+          <h3>Menu Performance</h3>
+          <p>Monitoring total order, performa In Hub dan Out Hub, serta daftar picker dan driver yang melewati batas anomali.</p>
+        </div>
+
+        <section class="kpi-grid kpi-grid-5">
+          <article class="kpi-card">
+            <span class="kpi-label">Order</span>
+            <strong class="kpi-value neutral" id="perfTotalOrders">0</strong>
+            <small class="kpi-note">Total Order ID pada periode aktif</small>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label">In Hub</span>
+            <strong class="kpi-value neutral" id="perfInHub">0.00</strong>
+            <small class="kpi-note">payment_to_picking + picking_to_packing + packing_to_waiting_driver</small>
+            <span class="status-pill" id="perfInHubStatus">-</span>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label">Out Hub</span>
+            <strong class="kpi-value neutral" id="perfOutHub">0.00</strong>
+            <small class="kpi-note">waiting_driver + waiting_driver_to_on_delivery + on_delivery_to_arrived + arrived_to_completed</small>
+            <span class="status-pill" id="perfOutHubStatus">-</span>
+          </article>
+
+          <article class="kpi-card bad">
+            <span class="kpi-label">Picking Anomali</span>
+            <strong class="kpi-value" id="perfPickingCount">0</strong>
+            <small class="kpi-note">Picker dengan picking_to_packing &gt; 3 menit</small>
+          </article>
+
+          <article class="kpi-card bad">
+            <span class="kpi-label">Driver Anomali</span>
+            <strong class="kpi-value" id="perfDriverCount">0</strong>
+            <small class="kpi-note">Driver dengan payment_to_fulfill &gt; 29.9 menit</small>
+          </article>
+        </section>
+
+        <section class="card-grid">
+          <article class="card">
+            <div class="card-header">
+              <h4>Trend Performance</h4>
+              <span>Rata-rata harian In Hub dan Out Hub</span>
+            </div>
+            <div class="chart-shell">
+              <canvas id="performanceTrendChart"></canvas>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h4>Informasi Anomali</h4>
+              <span>Batas: picking &gt; 3 menit, driver &gt; 29.9 menit</span>
+            </div>
+            <div class="info-stack">
+              <div class="metric-row">
+                <span class="metric-label">Target In Hub</span>
+                <strong id="perfTargetInHubText">15.00 menit</strong>
+              </div>
+              <div class="metric-row">
+                <span class="metric-label">Target Out Hub</span>
+                <strong id="perfTargetOutHubText">15.00 menit</strong>
+              </div>
+              <div class="metric-row">
+                <span class="metric-label">Data ditampilkan</span>
+                <strong id="perfRangeSummary">0 hari</strong>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <section class="card-grid">
+          <article class="card">
+            <div class="card-header">
+              <h4>Picking Anomali</h4>
+              <span id="perfPickingSummary">0 baris</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tanggal</th>
+                    <th>Hub</th>
+                    <th>Order ID</th>
+                    <th>Picker Name</th>
+                    <th>Picking to Packing</th>
+                  </tr>
+                </thead>
+                <tbody id="perfPickingBody"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h4>Driver Anomali</h4>
+              <span id="perfDriverSummary">0 baris</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tanggal</th>
+                    <th>Hub</th>
+                    <th>Order ID</th>
+                    <th>Driver Name</th>
+                    <th>Payment to Fulfill</th>
+                  </tr>
+                </thead>
+                <tbody id="perfDriverBody"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+      </section>
+
+      <section class="content tab-panel" id="tab-complaint">
+        <div class="page-heading">
+          <h3>Menu Complaint</h3>
+          <p>Melihat trend complaint, status target per tipe complaint, picker anomali, driver anomali, dan perbandingan week on week.</p>
+        </div>
+
+        <section class="kpi-grid kpi-grid-4">
+          <article class="kpi-card bad">
+            <span class="kpi-label">Total Complaint</span>
+            <strong class="kpi-value" id="complaintTotal">0</strong>
+            <small class="kpi-note">Jumlah complaint pada periode aktif</small>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label">Tipe Complaint</span>
+            <strong class="kpi-value neutral" id="complaintTypeCount">0</strong>
+            <small class="kpi-note">Jumlah tipe complaint pada hasil filter</small>
+          </article>
+
+          <article class="kpi-card bad">
+            <span class="kpi-label">Picker Anomali</span>
+            <strong class="kpi-value" id="complaintPickerCount">0</strong>
+            <small class="kpi-note">Picker_name &gt; 2 untuk Fulfillment Accuracy</small>
+          </article>
+
+          <article class="kpi-card bad">
+            <span class="kpi-label">Driver Anomali</span>
+            <strong class="kpi-value" id="complaintDriverCount">0</strong>
+            <small class="kpi-note">Driver_name &gt; 2 untuk Issue Pengiriman</small>
+          </article>
+        </section>
+
+        <section class="card-grid">
+          <article class="card">
+            <div class="card-header">
+              <h4>Trend Complaint</h4>
+              <span>Total tipe complaint berdasarkan filter</span>
+            </div>
+            <div class="chart-shell">
+              <canvas id="complaintTrendChart"></canvas>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h4>Perbandingan Week on Week</h4>
+              <span id="comparisonSummary">Bandingkan dengan periode sebelumnya</span>
+            </div>
+            <div class="chart-shell">
+              <canvas id="complaintComparisonChart"></canvas>
+            </div>
+          </article>
+        </section>
+
+        <article class="card">
+          <div class="card-header">
+            <h4>Detail Complaint</h4>
+            <span id="complaintDetailSummary">0 baris</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tipe Complaint</th>
+                  <th>Total Tipe Complaint</th>
+                  <th>Target</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="complaintDetailBody"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <section class="card-grid">
+          <article class="card">
+            <div class="card-header">
+              <h4>Picker Anomali</h4>
+              <span id="complaintPickerSummary">0 baris</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Name Picker</th>
+                    <th>Total FA</th>
+                    <th>Hub Name</th>
+                  </tr>
+                </thead>
+                <tbody id="complaintPickerBody"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h4>Driver Anomaly</h4>
+              <span id="complaintDriverSummary">0 baris</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Driver Name</th>
+                    <th>Total Issue Pengiriman</th>
+                    <th>Hub Name</th>
+                  </tr>
+                </thead>
+                <tbody id="complaintDriverBody"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <article class="card">
+          <div class="card-header">
+            <h4>Ringkasan Perbandingan</h4>
+            <span>Indicator up / down dibanding periode sebelumnya</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tipe Complaint</th>
+                  <th>Current</th>
+                  <th>Previous</th>
+                  <th>Delta</th>
+                  <th>Indicator</th>
+                </tr>
+              </thead>
+              <tbody id="comparisonTableBody"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <section class="content tab-panel" id="tab-productivity">
+        <div class="page-heading">
+          <h3>Menu Productivity</h3>
+          <p>Monitoring produktivitas picker dan driver berdasarkan data Google Sheets.</p>
+        </div>
+
+        <section class="kpi-grid kpi-grid-4">
+          <article class="kpi-card">
+            <span class="kpi-label">Total Order Picker</span>
+            <strong class="kpi-value neutral" id="prodPickerOrders">0</strong>
+            <small class="kpi-note">Akumulasi total order picker pada periode aktif</small>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label">Total Order Driver</span>
+            <strong class="kpi-value neutral" id="prodDriverOrders">0</strong>
+            <small class="kpi-note">Akumulasi total order driver pada periode aktif</small>
+          </article>
+
+          <article class="kpi-card bad">
+            <span class="kpi-label">Top Picker</span>
+            <strong class="kpi-value" id="prodTopPicker">-</strong>
+            <small class="kpi-note" id="prodTopPickerMeta">Belum ada data</small>
+          </article>
+
+          <article class="kpi-card bad">
+            <span class="kpi-label">Top Driver</span>
+            <strong class="kpi-value" id="prodTopDriver">-</strong>
+            <small class="kpi-note" id="prodTopDriverMeta">Belum ada data</small>
+          </article>
+        </section>
+
+        <section class="card-grid">
+          <article class="card">
+            <div class="card-header">
+              <h4>Produktivitas Picker</h4>
+              <span id="prodPickerSummary">0 baris</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Staff Name</th>
+                    <th>Hub</th>
+                    <th>Total Order</th>
+                    <th>Working Hours</th>
+                  </tr>
+                </thead>
+                <tbody id="prodPickerBody"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h4>Produktivitas Driver</h4>
+              <span id="prodDriverSummary">0 baris</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Staff Name</th>
+                    <th>Hub</th>
+                    <th>Total Order</th>
+                    <th>Working Hours</th>
+                  </tr>
+                </thead>
+                <tbody id="prodDriverBody"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+      </section>
+
+      <section class="content tab-panel" id="tab-raport">
+        <div class="page-heading">
+          <h3>Raport Mitra</h3>
+          <p>Ringkasan kehadiran dan masa kerja staf dari sheet Input Staff management.</p>
+        </div>
+
+        <section class="kpi-grid kpi-grid-4">
+          <article class="kpi-card">
+            <span class="kpi-label">Total Staff</span>
+            <strong class="kpi-value neutral" id="staffTotal">0</strong>
+            <small class="kpi-note">Jumlah staff unik pada periode aktif</small>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label">Hadir</span>
+            <strong class="kpi-value neutral" id="staffPresent">0</strong>
+            <small class="kpi-note">Baris attendance dengan status hadir</small>
+          </article>
+
+          <article class="kpi-card bad">
+            <span class="kpi-label">Terlambat</span>
+            <strong class="kpi-value" id="staffLate">0</strong>
+            <small class="kpi-note">Attendance status mengandung Late</small>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label">Rata-rata Tenure</span>
+            <strong class="kpi-value neutral" id="staffAvgTenure">0</strong>
+            <small class="kpi-note">Rata-rata masa kerja staff aktif (hari)</small>
+          </article>
+        </section>
+
+        <article class="card">
+          <div class="card-header">
+            <h4>Detail Staff Management</h4>
+            <span id="staffSummary">0 baris</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Staff Name</th>
+                  <th>Hub</th>
+                  <th>Role</th>
+                  <th>Attendance Status</th>
+                  <th>Tenure (hari)</th>
+                </tr>
+              </thead>
+              <tbody id="staffBody"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <section class="content tab-panel" id="tab-peta">
+        <div class="placeholder-card">
+          <h3>Peta</h3>
+          <p>Belum ada value / konten untuk menu ini.</p>
+        </div>
+      </section>
+
+      <section class="content tab-panel" id="tab-upload">
+        <div class="placeholder-card">
+          <h3>Upload File</h3>
+          <p>Belum ada value / konten untuk menu ini.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="Asset/dashboard-performance-data.js"></script>
+  <script src="Asset/dashboard-complaint-data.js"></script>
+  <script src="Asset/dashboard-core.js"></script>
+  <script src="Asset/dashboard-app.js"></script>
+</body>
+</html>

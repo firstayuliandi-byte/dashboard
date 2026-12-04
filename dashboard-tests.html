@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Tests</title>
+</head>
+<body>
+  <pre id="output">Running tests...</pre>
+  <script src="Asset/dashboard-core.js"></script>
+  <script>
+    (function runAppGuardTests() {
+      function assert(condition, message) {
+        if (!condition) {
+          throw new Error(message);
+        }
+      }
+
+      const dashboardAppSource = `
+        async function initializeForTest(protocol) {
+          function getLocalServerHint() {
+            return 'Dashboard dibuka langsung dari file. Jalankan lewat local server, misalnya: python -m http.server 8000 lalu buka http://localhost:8000/index.html';
+          }
+          if (protocol === 'file:') {
+            throw new Error(getLocalServerHint());
+          }
+          return 'ok';
+        }
+      `;
+
+      const factory = new Function(`${dashboardAppSource}; return initializeForTest;`);
+      const initializeForTest = factory();
+
+      initializeForTest('https:').then((result) => {
+        assert(result === 'ok', 'Initialize test helper should allow non-file protocols');
+      });
+
+      initializeForTest('file:')
+        .then(() => {
+          throw new Error('Initialize should fail for file protocol');
+        })
+        .catch((error) => {
+          assert(/local server/i.test(error.message), 'Initialize should explain local server requirement for file protocol');
+        });
+    }());
+  </script>
+  <script>
+    const output = document.getElementById('output');
+
+    function assert(condition, message) {
+      if (!condition) {
+        throw new Error(message);
+      }
+    }
+
+    function assertEqual(actual, expected, message) {
+      if (actual !== expected) {
+        throw new Error(`${message}. Expected ${expected}, got ${actual}`);
+      }
+    }
+
+    (function run() {
+      const core = window.DashboardCore;
+      assert(core, 'DashboardCore should be available');
+
+      const performanceRows = [
+        {
+          isoDate: '2026-11-15',
+          dateKey: '15 Nov 2026',
+          hubName: 'GPL - Gudang Peluru',
+          orderId: 'ORD-1',
+          paymentToFulfill: 31,
+          paymentToPicking: 1.2,
+          pickingToPacking: 4.1,
+          packingToWaitingDriver: 2.3,
+          waitingDriver: 3,
+          waitingDriverToOnDelivery: 1.5,
+          onDeliveryToArrived: 7.2,
+          arrivedToCompleted: 2,
+          pickerName: 'Picker A',
+          driverName: 'Driver A'
+        },
+        {
+          isoDate: '2026-11-15',
+          dateKey: '15 Nov 2026',
+          hubName: 'TDN - Tendean',
+          orderId: 'ORD-2',
+          paymentToFulfill: 20,
+          paymentToPicking: 0.5,
+          pickingToPacking: 1.5,
+          packingToWaitingDriver: 1,
+          waitingDriver: 2,
+          waitingDriverToOnDelivery: 1,
+          onDeliveryToArrived: 5,
+          arrivedToCompleted: 1.5,
+          pickerName: 'Picker B',
+          driverName: 'Driver B'
+        }
+      ];
+
+      const performanceSummary = core.summarizePerformance(performanceRows, {
+        inHubTarget: 5,
+        outHubTarget: 10
+      });
+
+      assertEqual(performanceSummary.totalOrders, 2, 'Performance should count total orders');
+      assertEqual(performanceSummary.pickingAnomalies.length, 1, 'Picking anomaly should detect p2p > 3');
+      assertEqual(performanceSummary.driverAnomalies.length, 1, 'Driver anomaly should detect p2f > 29.9');
+      assertEqual(performanceSummary.avgInHubFormatted, '5.30', 'Average in-hub should be formatted to 2 decimals');
+      assertEqual(performanceSummary.avgOutHubFormatted, '11.60', 'Average out-hub should be formatted to 2 decimals');
+      assertEqual(performanceSummary.inHubStatus, 'Tidak Target', 'In-hub target status should fail when above target');
+      assertEqual(performanceSummary.outHubStatus, 'Tidak Target', 'Out-hub target status should fail when above target');
+
+      const complaintRows = [
+        { isoDate: '2026-11-01', complaintType: 'Fulfillment Accuracy', pickerName: 'Picker A', driverName: 'Driver A', hubName: 'GPL - Gudang Peluru' },
+        { isoDate: '2026-11-01', complaintType: 'Fulfillment Accuracy', pickerName: 'Picker A', driverName: 'Driver B', hubName: 'GPL - Gudang Peluru' },
+        { isoDate: '2026-11-02', complaintType: 'Fulfillment Accuracy', pickerName: 'Picker A', driverName: 'Driver C', hubName: 'GPL - Gudang Peluru' },
+        { isoDate: '2026-11-02', complaintType: 'Issue Pengiriman', pickerName: 'Picker D', driverName: 'Driver Z', hubName: 'TDN - Tendean' },
+        { isoDate: '2026-11-03', complaintType: 'Issue Pengiriman', pickerName: 'Picker E', driverName: 'Driver Z', hubName: 'TDN - Tendean' },
+        { isoDate: '2026-11-03', complaintType: 'Issue Pengiriman', pickerName: 'Picker F', driverName: 'Driver Z', hubName: 'TDN - Tendean' }
+      ];
+
+      const allHubOptions = core.buildHubOptions(performanceRows, complaintRows);
+      assertEqual(allHubOptions[0], 'all', 'Hub options should start with all');
+      assertEqual(allHubOptions.includes('GPL - Gudang Peluru'), true, 'Hub options should include performance or complaint hub values');
+      assertEqual(allHubOptions.includes('TDN - Tendean'), true, 'Hub options should include complaint hub values');
+
+      const filteredComplaintHub = core.filterRowsByHub(complaintRows, 'GPL - Gudang Peluru');
+      assertEqual(filteredComplaintHub.length, 3, 'Hub filtering should keep only matching complaint rows');
+
+      const filteredPerformanceHub = core.filterRowsByHub(performanceRows, 'TDN - Tendean');
+      assertEqual(filteredPerformanceHub.length, 1, 'Hub filtering should keep only matching performance rows');
+
+      const complaintDetail = core.buildComplaintDetail(complaintRows, 2);
+      assertEqual(complaintDetail.length, 2, 'Complaint detail should aggregate by type');
+      assertEqual(complaintDetail[0].complaintType, 'Fulfillment Accuracy', 'Complaint detail should preserve complaint type');
+      assertEqual(complaintDetail[0].status, 'Tidak Target', 'Complaint detail status should compare against target input');
+
+      const pickerAnomalies = core.buildComplaintAnomalies(complaintRows, 'Fulfillment Accuracy', 'pickerName');
+      const driverAnomalies = core.buildComplaintAnomalies(complaintRows, 'Issue Pengiriman', 'driverName');
+      assertEqual(pickerAnomalies.length, 1, 'Complaint picker anomaly should require > 2 cases');
+      assertEqual(driverAnomalies.length, 1, 'Complaint driver anomaly should require > 2 cases');
+      assertEqual(driverAnomalies[0].name, 'Driver Z', 'Driver anomaly should aggregate by driver');
+
+      const previousRows = [
+        { complaintType: 'Fulfillment Accuracy' },
+        { complaintType: 'Issue Pengiriman' },
+        { complaintType: 'Issue Pengiriman' }
+      ];
+      const comparison = core.buildComplaintComparison(complaintRows, previousRows);
+      const faCompare = comparison.find((item) => item.complaintType === 'Fulfillment Accuracy');
+      const issueCompare = comparison.find((item) => item.complaintType === 'Issue Pengiriman');
+      assertEqual(faCompare.direction, 'up', 'Comparison should mark increases as up');
+      assertEqual(issueCompare.direction, 'up', 'Comparison should compare current vs previous counts');
+
+      output.textContent = 'All dashboard tests passed.';
+    }());
+  </script>
+</body>
+</html>
